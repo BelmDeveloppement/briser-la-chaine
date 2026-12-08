@@ -1,0 +1,3 @@
+[submodule "moteur-jeuxlive"]
+	path = moteur-jeuxlive
+	url = https://github.com/BelmDeveloppement/moteur-jeuxlive
