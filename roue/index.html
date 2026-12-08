@@ -1,5 +1,6 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Roue de tirage au sort</title>
+<meta name="copyright" content="© 2026 SAS BELM DEVELOPPEMENT. Tous droits réservés.">
 <style>
 :root{--bg:#0f1b2d;--card:#18283f;--tx:#f3f6fb;--m:#9fb0c8;--ac:#f5a623;--ok:#2fbf71}
 *{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Calibri,Arial,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh}
@@ -48,4 +49,4 @@ function go(){if(spin)return;const A=avail();if(!A.length){$('res').textContent=
   if(p<1)requestAnimationFrame(f);else{drawn.push(w);$('res').textContent=w;
    $('hist').innerHTML=drawn.map(s=>'<span>'+s.replace(/</g,'&lt;')+'</span>').join('');spin=false;$('go').disabled=false}})(t0)}
 $('go').onclick=go;$('reset').onclick=build;$('n').oninput=build;$('names').oninput=build;$('norep').onchange=draw;build();
-</script></body></html>
+</script><div style="text-align:center;color:#9fb0c8;font-size:12px;padding:12px">© 2026 SAS BELM DEVELOPPEMENT. Tous droits réservés.</div></body></html>
