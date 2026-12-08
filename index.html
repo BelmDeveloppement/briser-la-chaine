@@ -107,6 +107,7 @@ function onPlayer(id,m){
   if(m.t==='bye'){if(G.teams[id])G.teams[id].off=1;return}
   if(G.teams[id])G.teams[id].seen=Date.now();
   if(m.t==='hb')return;
+  if(m.t==='plan'){const n=Number(m.n)||0;if(G.phase==='ask'&&n===G.i+1){syncOne(id);return}H.send(id,{t:'planko',cur:G.phase==='ask'?G.i+1:0});return}
   if(m.t==='tid'){
     if(!TEST)return;
     const nomT=String(m.nom||'').slice(0,60),preT=String(m.prenom||'').slice(0,60);
@@ -232,6 +233,7 @@ function onHost(m){
   if(m.t==='tq'){TQ={qs:m.qs,rep:m.rep&&m.rep.length===m.qs.length?m.rep:m.qs.map(()=>null),idx:0};return testRender()}
   if(m.t==='tdone'){TQ=null;A.innerHTML=`<h1>BRISER <b>LA CHAÎNE</b></h1>${tbar()}<div class="card"><h2>Test final validé</h2><p>Merci. Votre test est transmis à l’enseignant.</p></div>`;return}
   if(m.t==='hbh')return;
+  if(m.t==='planko'){const e=$('#planmsg');if(e)e.textContent=m.cur?'Le constat affiché au projecteur est le n° '+m.cur+'.':'La partie n’a pas encore commencé.';return}
   if(m.t==='sigok'){sigAck(m.uid);return}
   if(m.t==='ok'){P.col=m.col;sigFlush();return wait('Connecté. En attente du début de la partie…')}
   if(m.t==='full')return wait('Partie complète : 5 équipes au maximum.');
@@ -278,7 +280,14 @@ function ask(){
   for(const z of [1,2,3]){h+=`<div style="color:var(--m);margin:8px 0 4px">${['','DEHORS · préparer et entrer','DEDANS · s’installer et progresser','LE CŒUR · prendre et partir'][z]}</div><div class="grid" style="grid-template-columns:1fr 1fr">`;
     for(let n=(z-1)*5+1;n<=z*5;n++)h+=`<button class="st z${z} ${P.sel===n?'sel':''}" onclick="pick(${n})">${n}. ${ST[n].nom}<small>${ST[n].id}</small></button>`;h+='</div>'}
   h+=`<p id="ok" style="color:var(--g)">${P.sel?'Réponse envoyée : station '+P.sel+'. Vous pouvez la changer.':''}</p>`;
-  A.innerHTML=h+sigBox();
+  A.innerHTML=h+planBox()+sigBox();
+}
+function planBox(){return `<div class="card" style="margin-top:12px"><b>Plan B</b><p style="color:var(--m);font-size:13px;margin:4px 0">Si votre écran ne correspond pas au projecteur, saisissez le numéro du constat affiché.</p><div class="row"><input id="plannum" type="number" min="1" max="99" inputmode="numeric" placeholder="N° du constat" style="max-width:200px"><button class="s" onclick="planB()">Resynchroniser sur ce numéro</button></div><p id="planmsg" style="color:var(--m);font-size:13px"></p></div>`}
+function planB(){
+  const n=Math.floor(Number(($('#plannum')||{}).value))||0,e=$('#planmsg');
+  if(!n){if(e)e.textContent='Saisissez le numéro du constat.';return}
+  if(PREV){if(e)e.textContent='Aperçu : aucune demande envoyée.';return}
+  psend({t:'plan',n});if(e)e.textContent='Demande envoyée…';
 }
 function pick(n){P.sel=n;psend({t:'ans',st:n});ask()}
 function sigBox(){return `<div class="card" style="margin-top:12px"><b>Signaler un problème</b><p style="color:var(--m);font-size:13px;margin:4px 0">Votre équipe est transmise à l’enseignant. Le signalement est à approuver par l’enseignant.</p><input id="signote" maxlength="300" placeholder="Décrivez le problème (facultatif)"><div class="row" style="margin-top:8px"><button class="s" onclick="sig()">Signaler</button><span id="sigmsg" style="color:var(--m)"></span></div>${sigQ().length?'<p style="color:var(--m);font-size:13px">En attente d’envoi : '+sigQ().length+'</p>':''}</div>`}
