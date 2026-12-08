@@ -90,16 +90,17 @@ const QIDX={"accueil":[[1,5,""]],"p1kc":[[2,11,"1"]],"txtvuln":[[3,25,"4"]],"vmr
 const AVS=['🦊','🐙','🦉','🐢','🦁','🐬','🦋','🐼','🦅','🐝','🦎','🐧'],AVN=['Renard','Pieuvre','Chouette','Tortue','Lion','Dauphin','Papillon','Panda','Aigle','Abeille','Lézard','Pingouin'];
 function setTitle(r,c){document.title=r+' · MITRE jeu 24'+(c?' · '+c:'')}
 function qbn(k,i,big){const x=(QIDX[k]||[])[i];if(i==null||i<0)return'';const s=SETS[k];const lab=x?'Question '+x[0]+' · page '+x[1]+(x[2]?' <small>(exercice '+x[2]+')</small>':''):'Question '+(i+1)+' / '+(s?s.qs.length:'?');return `<div class="qbn${big?' big':''}" role="status">${lab}</div>`}
-function badge(b,nom){if(!b)return`<span class="bd na">— ${nom} : non liée</span>`;const s=b.state();
+const SLIDE_TO=30000;
+function badge(b,nom){if(!b)return`<span class="bd na">— ${nom} : non liée</span>`;const s=(b===SL&&(!b.sig||Date.now()-b.sig>SLIDE_TO))?'off':b.state();
   const t=s==='ok'?'● OK (relais)':s==='sec'?'▲ Secours (ntfy)':'■ Coupée';return`<span class="bd ${s}">${nom} : ${t}</span>`}
 function ageTxt(b){if(!b||!b.sig)return'aucun signal';const s=Math.round((Date.now()-b.sig)/1000);return s<2?'à l’instant':'il y a '+s+' s'}
 function drawBar(){
   const sl=role==='host'&&G&&G.sid?`<span id="slb">${badge(SL,'PowerPoint')}</span>`:'';
   BAR.innerHTML=`<b>MITRE · Jeu 24</b> ${badge(role==='host'?H:C,'Synchro')} ${sl}<span class="syncAge" style="color:var(--m)"></span>
   <button class="s sm" onclick="resync()">Resynchroniser</button>${role!=='proj'?'<button class="s sm" onclick="openReport()">Signaler</button>':''}
-  ${role==='host'?'<button class="s sm" onclick="showReports()">Revue du backlog ('+(RPT.length)+')</button><button class="s sm" onclick="askNew()">Nouvelle partie</button>':''}`;
-  ageEl=BAR.querySelector('.syncAge');tickAge()}
-function tickAge(){if(!ageEl)return;const b=role==='host'?H:C;ageEl.textContent='dernier signal : '+ageTxt(b)+(role==='host'&&SL?' · diapo : '+ageTxt(SL):'')}
+  ${role==='host'?'<button class="s sm" onclick="showReports()">Revue du backlog ('+(RPT.length)+')</button><button class="s sm" onclick="exportAll()">Exporter la session (.csv)</button><button class="s sm" onclick="askNew()">Nouvelle partie</button><div id="sb"></div>':''}`;
+  ageEl=BAR.querySelector('.syncAge');tickAge();if(role==='host'&&G&&G.slide)slideBanner()}
+function tickAge(){if(role==='host'&&SL){const e=$('#slb');if(e)e.innerHTML=badge(SL,'PowerPoint')}if(!ageEl)return;const b=role==='host'?H:C;ageEl.textContent='dernier signal : '+ageTxt(b)+(role==='host'&&SL?' · diapo : '+ageTxt(SL):'')}
 setInterval(tickAge,1000);
 function resync(){const b=role==='host'?H:C;if(b)b.resync();if(SL){G.t0=0;SL.resync()}if(role==='host')pubState();else if(S&&S.nom)sendHello();drawBar()}
 /* ================= Signaler (non anonyme, file hors ligne) ================= */
@@ -191,7 +192,7 @@ function linkSlides(sid){G.sid=sid.trim();if(SL)SL.close();G.t0=Date.now();
   SL.sub('ac'+G.sid+'s',(o,ts)=>{if(G.t0&&ts&&ts<G.t0)return;if(o&&o.k==='S')onSlide(o)});SL.open();drawBar()}
 function onSlide(o){G.slide={n:o.n,g:String(o.g||''),at:Date.now()};if(G.sess&&G.auto)autoSlide();slideBanner()}
 function slideTarget(g){if(SETS[g])return{k:g,q:0};const m=g.match(/^(.+)-(\d+)(r?)$/);if(m&&SETS[m[1]]&&+m[2]>=1&&+m[2]<=SETS[m[1]].qs.length)return{k:m[1],q:+m[2]-1,rev:!!m[3]};return null}
-function switchSet(k){if(G.k===k)return;G.rp=false;G.k=k;G.set=SETS[k];G.i=-1;G.phase='lobby';G.hint=false;plk().forEach(x=>{const p=G.pl[x];p.sets=p.sets||{};p.ans=p.sets[k]||(p.sets[k]={})})}
+function switchSet(k){if(G.k===k)return;const old=G.k;G.rp=false;G.k=k;G.set=SETS[k];G.i=-1;G.phase='lobby';G.hint=false;plk().forEach(x=>{const p=G.pl[x];p.sets=p.sets||{};if(old&&p.ans)p.sets[old]=p.ans;p.ans=p.sets[k]||(p.sets[k]={})})}
 function openTarget(){const t=slideTarget(G.slide.g);if(!t)return;if(t.rev){switchSet(t.k);if(!(G.i===t.q&&(G.phase==='ask'||G.phase==='rev')))openQ(t.q);if(G.phase!=='rev')reveal();return}if(t.q===0&&G.k===t.k&&G.phase!=='lobby')return;switchSet(t.k);if(t.q>0&&G.phase==='ask'&&G.i===t.q)return;openQ(t.q)}
 function autoSlide(){const key=G.slide.n+'|'+G.slide.g;if(G.lastAuto===key)return;G.lastAuto=key;const t=slideTarget(G.slide.g);if(!t)return;if(!t.rev&&t.q===0&&G.launched[t.k])return;openTarget()}
 function slideBanner(){const e=$('#sb');if(!e||!G.slide)return;const g=G.slide.g,k=G.k;let act='';const tg=G.sess?slideTarget(g):null;
@@ -200,7 +201,7 @@ function slideBanner(){const e=$('#sb');if(!e||!G.slide)return;const g=G.slide.g
   else if(!G.sess&&g.startsWith(k+'-')){const n=+g.slice(k.length+1);if(n>=1&&n<=G.set.qs.length&&(G.phase!=='ask'||G.i!==n-1))act=`<button onclick="openQ(${n-1})">Ouvrir la question ${n} (diapo affichée)</button>`}
   e.innerHTML=`<div class="card">Diapo ${esc(G.slide.n)} · étiquette « ${esc(g||'—')} » ${act}</div>`}
 function manualBox(){return`${G.sess?`<div class="card"><b>Séance ${esc(G.sid)}</b> · code fixe <b>${esc(G.code)}</b> · <label><input type="checkbox" ${G.auto?'checked':''} style="width:auto" onchange="G.auto=this.checked;slideBanner()"> Ouverture automatique à chaque diapo EN DIRECT</label><br><small style="color:var(--m)">Charger à la main : ${Object.keys(SETS).map(k=>`<button class="s sm" onclick="manSet('${k}')">${esc(SETS[k].titre)}</button>`).join(' ')}</small></div>`:''}<div class="card"><b>Plan B manuel</b> · <input id="mq" type="number" min="1" max="${G.set.qs.length}" placeholder="n° question" style="width:130px"> <button class="s sm" onclick="openQ((+$('#mq').value||1)-1)">Ouvrir cette question</button>
-  ${G.sid?'':`<span style="margin-left:12px">Code de séance PowerPoint (JL_SID) : <input id="sidin" placeholder="ex. msrc24" style="width:150px"> <button class="s sm" onclick="linkSlides($('#sidin').value)">Lier</button></span>`}</div><div id="sb"></div>`}
+  ${G.sid?'':`<span style="margin-left:12px">Code de séance PowerPoint (JL_SID) : <input id="sidin" placeholder="ex. msrc24" style="width:150px"> <button class="s sm" onclick="linkSlides($('#sidin').value)">Lier</button></span>`}</div>`}
 function manSet(k){switchSet(k);G.phase='lobby';pubState();lobby()}
 function replay(){plk().forEach(k=>{const p=G.pl[k];p.sets=p.sets||{};p.ans=p.sets[G.k]={}});G.i=-1;G.phase='lobby';delete G.rv[G.k];pubState();lobby()}
 function joinURL(){return location.origin+location.pathname+'?room='+G.code+(MOCK?'&t=bc':'')}
@@ -285,6 +286,21 @@ function endView(){
   <div class="row"><button class="s" onclick="G.i=-1;G.phase='lobby';pubState();lobby()">Retour au lobby</button><button class="s" onclick="replay()">Rejouer (mêmes participants)</button><button class="s" onclick="exportCSV()">Exporter .csv</button><button class="s" onclick="showReports()">Revue du backlog (${RPT.length})</button><button class="s" onclick="askNew()">Nouvelle partie</button></div>`}
 function exportCSV(){const n=G.set.qs.length,r=rank();const t='Participant;'+G.set.qs.map((_,i)=>'Q'+(i+1)).join(';')+';Score\n'+r.map(x=>[x.nom].concat(G.set.qs.map((q,i)=>{const a=G.pl[x.k].ans[i];return a==null?'-':isM(q)?pts(q,a)+'/'+maxPts(q):q.ok<0?'sondage':a===q.ok?'juste':'faux'})).concat([x.s+'/'+n]).join(';')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+t],{type:'text/csv'}));a.download='24_resultats_'+G.k+'.csv';a.click()}
+function cellOf(q,a){if(isM(q))return a==null?'-':pts(q,a)+'/'+maxPts(q);if(q.ok<0)return 'sondage';if(a==null)return '-';return a===q.ok?'juste':'faux'}
+function exportAll(){
+  const sets=Object.keys(SETS).filter(k=>SETS[k]&&SETS[k].qs);
+  const maxN=Math.max(...sets.map(k=>SETS[k].qs.length));
+  const head=['Série','Participant','Score','Total'].concat(Array.from({length:maxN},(_,i)=>'Q'+(i+1)));
+  const esc2=x=>{x=String(x);return /[;"\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
+  const rows=[];
+  sets.forEach(k=>{const set=SETS[k];
+    plk().forEach(id=>{const p=G.pl[id];const a=k===G.k?(p.ans||{}):((p.sets||{})[k]||{});
+      if(!Object.keys(a).length)return;
+      let s=0,m=0;const cells=set.qs.map((q,i)=>{s+=pts(q,a[i]);m+=maxPts(q);return cellOf(q,a[i])});
+      rows.push([set.titre,p.nom,s,m].concat(cells,Array(maxN-set.qs.length).fill('')))})});
+  const t=[head].concat(rows).map(r=>r.map(esc2).join(';')).join('\n');
+  const d=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='24_session_'+d+'.csv';a.click()}
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||'')))return;
   if(role==='host'&&G&&(e.key===' '||e.key==='ArrowRight')){e.preventDefault();if(G.phase==='lobby'&&plk().length)nextQ();else if(G.phase==='ask')reveal();else if(G.phase==='rev')nextQ()}
   if(role==='player'&&!MOD&&S&&S.st&&S.st.ph==='ask'){if(e.key==='Enter'){valider();return}if(S.st.ty!=='m'&&S.st.ty!=='r'){const k=L.indexOf(e.key.toUpperCase());if(k>=0&&k<(S.st.o||[]).length)pick(k)}}});
@@ -302,11 +318,12 @@ function go(code){
   C=Bus('blc-'+code,()=>{drawBar();if(S.st)render()});
   C.sub('qz'+code+'h',onState);C.sub('qz'+code+'p',onPers);C.onup.push(sendHello);C.open();drawBar();
   setTimeout(()=>{if(!C.up&&!S.sent)sendHello()},3000);if(MOCK)sendHello()}
+function leaveToEntry(){const code=S.code;try{C&&C.close&&C.close()}catch(e){}C=null;S.sent=0;join(code)}
 function sendHello(){S.sent=1;C.pub('qz'+S.code+'u',{t:'hello',nom:S.nom,av:S.av,dev:isTel()?'tel':'pc'})}
 function ansKey(){return 'qz_ans_'+S.code+'_'+S.key+'_'+(S.sk||'')}
 function onPers(m){if(m&&m.t==='mine'&&m.k===S.key&&(!m.s||m.s===S.sk)){Object.keys(m.ans||{}).forEach(i=>{S.conf[i]=true;if(S.ans[i]==null)S.ans[i]=m.ans[i]});lsSet(ansKey(),S.ans);if(S.st&&!(S.st.ph==='ask'&&S.st.ty==='m'))render()}}
 function onState(s){if(!s||(S.st&&s.v<S.st.v))return;
-  if(s.gen){const gk='qz_gen_'+S.code,old=lsGet(gk,null);if(old!==s.gen){try{Object.keys(localStorage).filter(x=>x.indexOf('qz_ans_'+S.code+'_')===0).forEach(x=>localStorage.removeItem(x))}catch(e){}lsSet(gk,s.gen);S.ans={};S.conf={};S.sk='';if(old!==null){S.sent=0;setTimeout(sendHello,300)}}}
+  if(s.gen){const gk='qz_gen_'+S.code,old=lsGet(gk,null);if(old!==s.gen){try{Object.keys(localStorage).filter(x=>x.indexOf('qz_ans_'+S.code+'_')===0).forEach(x=>localStorage.removeItem(x))}catch(e){}lsSet(gk,s.gen);S.ans={};S.conf={};S.sk='';if(old!==null){leaveToEntry();return}}}
 if((s.k||'')!==S.sk){S.sk=s.k||'';S.ans=lsGet(ansKey(),{});S.conf={}}const nq=!S.st||S.st.i!==s.i;const same=S.st&&S.st.ph===s.ph&&S.st.i===s.i&&S.st.k===s.k&&s.ph==='ask'&&!!S.st.ind===!!s.ind;S.st=s;if(nq)S.sent=1;if(!same)render();if(MOD==='rap')openRap()}
 function st(h){const s0=S.st,qb=s0&&(s0.ph==='ask'||s0.ph==='rev')&&s0.i>=0?qbn(s0.k,s0.i):'';A.innerHTML=qb+`<div class="row" style="justify-content:space-between"><b>${AVS[S.av]||''} ${esc(S.nom)}</b><span>${ctxBtns()} <span class="chip">code ${esc(S.code)}</span></span></div>`+h}
 function render(){const s=S.st;if(!s)return st('<div class="card"><h2>Connexion en cours…</h2><p>En attente de l’animateur.</p></div>');
