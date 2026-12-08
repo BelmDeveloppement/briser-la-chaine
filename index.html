@@ -160,12 +160,12 @@ function syncOne(id){
   if(G.phase==='ask'){const s=SC.find(x=>x.id==G.sc);H.send(id,{t:'ask',n:G.i+1,of:s.constats.length,txt:cur().txt,secs:Math.max(0,SECS-Math.floor((Date.now()-G.t0)/1000))})}
 }
 function ranking(){return G.order.map(i=>{const t=G.teams[i];return{nom:t.nom,bar:t.bar,imp:t.imp,out:t.out,score:t.bar-t.imp,col:t.col,marks:(G.hist&&G.hist[i])||[]}}).sort((a,b)=>a.out-b.out||b.score-a.score)}
-function lobbyTools(){return `<div class="row" style="margin-top:12px"><button class="s" onclick="SHOWTEST=!SHOWTEST;hostView()">Test final</button><button class="s" onclick="SHOWSIG=!SHOWSIG;hostView()">Revue des signalements (${SIGS.length})</button></div>${sigPanel()}${SHOWTEST?testPanel():''}`}
+function lobbyTools(){return `<div class="row" style="margin-top:12px"><button class="s" onclick="SHOWTEST=!SHOWTEST;hostView()">Test final</button><button class="s" onclick="SHOWSIG=!SHOWSIG;hostView()">Revue des signalements (${SIGS.length})</button><button class="s" onclick="SHOWTSIG=!SHOWTSIG;hostView()">Signaler (enseignant)</button></div>${sigPanel()}${tsigPanel()}${SHOWTEST?testPanel():''}`}
 function hostView(){
   if(!H)return;if(G.phase==='lobby'){lobby();return}
   const s=SC.find(x=>x.id==G.sc),c=G.i>=0&&G.i<s.constats.length?cur():null;
   let h=`<div class="row" style="justify-content:space-between"><h2>${esc(s.nom)}</h2><span class="chip">Code ${G.code}</span></div>
-  <div class="row" style="margin-bottom:8px">${badge()}<button class="s" onclick="resync()">Resynchroniser</button><button class="s" onclick="SHOWSIG=!SHOWSIG;hostView()">Revue des signalements (${SIGS.length})</button><button class="s" onclick="SHOWTEST=!SHOWTEST;hostView()">Test final</button><button class="s" onclick="apercu()">Aperçu joueur</button><button class="s" onclick="newGame()">Nouvelle partie</button></div>`;
+  <div class="row" style="margin-bottom:8px">${badge()}<button class="s" onclick="resync()">Resynchroniser</button><button class="s" onclick="SHOWSIG=!SHOWSIG;hostView()">Revue des signalements (${SIGS.length})</button><button class="s" onclick="SHOWTEST=!SHOWTEST;hostView()">Test final</button><button class="s" onclick="apercu()">Aperçu joueur</button><button class="s" onclick="SHOWTSIG=!SHOWTSIG;hostView()">Signaler (enseignant)</button><button class="s" onclick="newGame()">Nouvelle partie</button></div>`;
   if(G.phase==='ask'){
     const n=live().length,got=live().filter(i=>G.answers[i]).length;
     h+=`<div class="card"><div style="color:var(--m)">Constat ${G.i+1} / ${s.constats.length}</div><div class="big" style="margin:10px 0">${esc(c.txt)}</div>
@@ -187,9 +187,20 @@ function hostView(){
     <h3>Rappel de la chaîne d’attaque</h3><ol>${s.constats.map(x=>`<li>${esc(x.txt)}<br><b>${x.st}. ${ST[x.st].nom}</b> <span style="color:var(--m)">(${x.tech})</span></li>`).join('')}</ol>
     <button onclick="newGame()">Nouvelle partie</button></div>`;
   }
-  A.innerHTML=h+sigPanel()+(SHOWTEST?testPanel():'');
+  A.innerHTML=h+sigPanel()+tsigPanel()+(SHOWTEST?testPanel():'');
 }
 function sigPanel(){if(!SHOWSIG)return '';return `<div class="card"><h2>Revue des signalements (${SIGS.length})</h2>${SIGS.length?`<table><tr><th>#</th><th>Équipe</th><th>Constat</th><th>Message</th><th>Statut</th><th></th></tr>${SIGS.map(g=>`<tr><td>${g.id}</td><td>${esc(g.equipe)}</td><td>${esc(g.ctx)}</td><td>${esc(g.note)}</td><td>${esc(g.statut)}</td><td><button class="s" onclick="sigSet(${g.id},'approuvé')">Approuver</button> <button class="s" onclick="sigSet(${g.id},'rejeté')">Rejeter</button></td></tr>`).join('')}</table>`:'<p style="color:var(--m)">Aucun signalement.</p>'}<p style="color:var(--m);font-size:13px">Revue réservée à la tour de contrôle, à faire en fin de séance.</p></div>`}
+let SHOWTSIG=false;
+function tsigPanel(){if(!SHOWTSIG)return '';let nom='';try{nom=localStorage.getItem('bc-enseignant')||''}catch(e){}
+  return `<div class="card"><h2>Signaler (enseignant)</h2><p style="color:var(--m);font-size:13px">Signalement non anonyme, à approuver dans la revue de fin de séance. Il n’est pas visible par les équipes.</p><input id="tsname" maxlength="60" placeholder="Nom de l’enseignant" value="${esc(nom)}"><br><br><input id="tsnote" maxlength="300" placeholder="Décrivez le problème"><div class="row" style="margin-top:8px"><button onclick="tsigSend()">Envoyer le signalement</button><span id="tsmsg" style="color:var(--m)"></span></div></div>`}
+function tsigSend(){
+  const nom=(($('#tsname')||{}).value||'').trim().slice(0,60),note=(($('#tsnote')||{}).value||'').trim().slice(0,300);
+  if(!nom||!note){const e=$('#tsmsg');if(e)e.textContent='Indiquez votre nom et le problème.';return}
+  try{localStorage.setItem('bc-enseignant',nom)}catch(e){}
+  const s=SC.find(x=>x.id==G.sc),ctx=(s&&G.i>=0&&G.i<s.constats.length)?cur().txt:'hors constat';
+  SIGS.push({id:SIGS.length+1,uid:'tdc-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),equipe:'Enseignant · '+nom,ctx:String(ctx).slice(0,200),note,statut:'à approuver par l’enseignant',at:new Date().toLocaleTimeString('fr-FR')});
+  saveSession();SHOWTSIG=false;hostView();
+}
 function sigSet(id,st){const g=SIGS.find(x=>x.id===id);if(g){g.statut=st;hostView()}}
 function newGame(){
   if(!H||!G)return;
