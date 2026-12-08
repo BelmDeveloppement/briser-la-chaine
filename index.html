@@ -61,16 +61,33 @@ function home(){
   if(qs.get('room'))return join(qs.get('room').toUpperCase());
   A.innerHTML=`<h1>BRISER <b>LA CHAÎNE</b></h1><p style="color:var(--m)">Jeu de plateau MITRE ATT&amp;CK, version téléphone.</p>
   <div class="card"><h2>Animateur</h2><p>Lancez la partie depuis l’ordinateur relié au vidéoprojecteur.</p><button onclick="hostSetup()">Créer une partie</button></div>
-  <div class="card"><h2>Équipe</h2><p>Saisissez le code affiché au tableau.</p><div class="row"><input id="code" maxlength="8" placeholder="Code (ex. K3F9)" style="max-width:260px"><button onclick="join($('#code').value.trim().toUpperCase())">Rejoindre</button></div></div>`;
+  ${resumeCard()}<div class="card"><h2>Équipe</h2><p>Saisissez le code affiché au tableau.</p><div class="row"><input id="code" maxlength="8" placeholder="Code (ex. K3F9)" style="max-width:260px"><button onclick="join($('#code').value.trim().toUpperCase())">Rejoindre</button></div></div>`;
 }
 /* ---- host ---- */
 let H,G;
 let SIGS=[],SHOWSIG=false; // signalements : conserves entre les parties de la seance
+function startHB(){clearInterval(window.HBTM);window.HBTM=setInterval(()=>{if(H)H.broadcast({t:'hbh'})},5000)}
+function saveSession(){try{if(!G)return;localStorage.setItem('bc-session',JSON.stringify({code:G.code,sigs:SIGS,test:TEST,t:Date.now()}))}catch(e){}}
+function loadSession(){try{const s=JSON.parse(localStorage.getItem('bc-session')||'null');return s&&s.code?s:null}catch(e){return null}}
+function resumeCard(){const s=loadSession();if(!s||!(s.test||(s.sigs&&s.sigs.length)))return '';
+  const parts=[];if(s.test)parts.push('un test final'+(s.test.exported?' (exporté)':''));if(s.sigs&&s.sigs.length)parts.push(s.sigs.length+' signalement(s)');
+  return `<div class="card"><h2>Reprendre une séance</h2><p>Séance précédente, code <b>${esc(s.code)}</b> : ${esc(parts.join(' et '))}. Les étudiants qui reprennent le test avec le même nom et prénom retrouvent leurs réponses.</p><button class="s" onclick="resumeSession()">Reprendre la séance</button></div>`}
+function resumeSession(){
+  const s=loadSession();if(!s)return;
+  G={code:s.code,teams:{},order:[],sc:null,i:-1,phase:'lobby',answers:{},t0:0};
+  TEST=s.test||null;SIGS=s.sigs||[];
+  H=Host(G.code,onPlayer);
+  clearInterval(window.SYNCTM);window.SYNCTM=setInterval(()=>{refreshSync();saveSession()},3000);startHB();
+  A.innerHTML='<p>Reprise de la séance…</p>';
+  H.ready.then(()=>lobby(),e=>{A.innerHTML='<div class="card ko">Connexion impossible ('+esc(e.type||e)+').</div>'});
+}
 function hostSetup(){
+  const old=loadSession();
+  if(old&&old.test&&!old.test.exported&&!confirm('Une séance précédente contient un test final non exporté. Créer une nouvelle séance l’efface. Continuer ?'))return;
   const code=MOCK?mkId().slice(2):Math.random().toString(36).slice(2,6).toUpperCase();
   G={code,teams:{},order:[],sc:null,i:-1,phase:'lobby',answers:{},t0:0};
   H=Host(code,onPlayer);
-  clearInterval(window.SYNCTM);window.SYNCTM=setInterval(refreshSync,3000);
+  clearInterval(window.SYNCTM);window.SYNCTM=setInterval(()=>{refreshSync();saveSession()},3000);startHB();
   A.innerHTML='<p>Connexion…</p>';
   H.ready.then(()=>lobby(),e=>{A.innerHTML='<div class="card ko">Connexion impossible ('+esc(e.type||e)+'). Essayez le partage de connexion du téléphone de l’animateur.</div>'});
 }
@@ -81,7 +98,7 @@ function lobby(){
   <div class="card" style="flex:1;min-width:280px"><div style="color:var(--m)">Code de la partie</div><div class="tm" style="letter-spacing:6px">${G.code}</div>
   <div id="qr"></div><div style="word-break:break-all;color:var(--m);font-size:13px">${esc(url)}</div></div>
   <div class="card" style="flex:2;min-width:280px"><h2>Scénario</h2>${SC.map(s=>`<label style="display:block;margin:6px 0"><input type="radio" name="sc" value="${s.id}" ${G.sc==s.id?'checked':''} style="width:auto" onchange="G.sc=+this.value;lobbyBtn()"> <b>${s.id}. ${esc(s.nom)}</b> ${'★'.repeat(s.niveau)} <span style="color:var(--m)">${esc(s.sous)}</span></label>`).join('')}
-  <h2>Équipes connectées</h2><div id="tl"></div><button id="go" onclick="start()">Lancer la partie</button> <span id="hint" class="ko"></span></div></div>`;
+  <h2>Équipes connectées</h2><div id="tl"></div><button id="go" onclick="start()">Lancer la partie</button> <button class="s" onclick="apercu()">Aperçu joueur</button> <span id="hint" class="ko"></span></div></div>${lobbyTools()}`;
   qr();lobbyBtn();
 }
 function qr(){const e=$('#qr');if(!e)return;const u='https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data='+encodeURIComponent(joinURL());e.innerHTML=`<img src="${u}" width="220" height="220" alt="QR" style="background:#fff;border-radius:10px;margin-top:8px" onerror="this.replaceWith(document.createTextNode('QR indisponible : saisir le code'))">`}
@@ -92,6 +109,9 @@ function onPlayer(id,m){
   if(m.t==='hb')return;
   if(m.t==='tid'){
     if(!TEST)return;
+    const nomT=String(m.nom||'').slice(0,60),preT=String(m.prenom||'').slice(0,60);
+    const kOld=Object.keys(TEST.players).find(x=>x!==id&&TEST.players[x].eleve===nomT&&TEST.players[x].prenom===preT);
+    if(kOld&&!TEST.players[id]){TEST.players[id]=TEST.players[kOld];delete TEST.players[kOld]}
     const p=TEST.players[id]||(TEST.players[id]={equipe:G.teams[id]?G.teams[id].nom:'?',eleve:'',prenom:'',perm:TEST.qs.map(()=>shuffle([0,1,2,3])),rep:TEST.qs.map(()=>null),fin:false});
     p.equipe=G.teams[id]?G.teams[id].nom:p.equipe;p.eleve=String(m.nom||'').slice(0,60);p.prenom=String(m.prenom||'').slice(0,60);
     if(!p.fin)H.send(id,{t:'tq',rep:p.rep,qs:TEST.qs.map((q,qi)=>({q:q.q,o:p.perm[qi].map(k=>q.o[k])}))});
@@ -107,13 +127,13 @@ function onPlayer(id,m){
     if(p&&!p.fin){p.fin=true;saveTest();H.send(id,{t:'tdone'});hostView()}
     return;
   }
-  if(m.t==='sig'){SIGS.push({id:SIGS.length+1,equipe:G.teams[id]?G.teams[id].nom:'?',ctx:String(m.ctx||'').slice(0,200),note:String(m.note||'').slice(0,300),statut:'à approuver par l’enseignant',at:new Date().toLocaleTimeString('fr-FR')});H.send(id,{t:'sigok'});if(G.phase!=='lobby')hostView();return}
+  if(m.t==='sig'){const uid=String(m.uid||'').slice(0,40);if(uid&&SIGS.some(g=>g.uid===uid)){H.send(id,{t:'sigok',uid});return}SIGS.push({id:SIGS.length+1,uid,equipe:G.teams[id]?G.teams[id].nom:'?',ctx:String(m.ctx||'').slice(0,200),note:String(m.note||'').slice(0,300),statut:'à approuver par l’enseignant',at:new Date().toLocaleTimeString('fr-FR')});H.send(id,{t:'sigok',uid});saveSession();if(G.phase!=='lobby')hostView();return}
   if(m.t==='hello'){
     let k=G.order.find(i=>G.teams[i].nom.toLowerCase()===m.nom.toLowerCase());
     if(!k&&G.phase!=='lobby'){H.send(id,{t:'refus'});return}
     if(k&&k!==id){G.teams[id]=G.teams[k];delete G.teams[k];G.order[G.order.indexOf(k)]=id;if(G.answers[k]){G.answers[id]=G.answers[k];delete G.answers[k]}}
     else if(!k){const used=G.order.map(i=>G.teams[i].col),free=COL.findIndex((c,j)=>!used.includes(j));if(free<0){H.send(id,{t:'full'});return}G.teams[id]={nom:m.nom,bar:0,imp:0,out:0,col:free};G.order.push(id)}
-    G.teams[id].off=0;H.send(id,{t:'ok',nom:m.nom,col:G.teams[id].col});if(G.phase==='lobby')lobbyBtn();else{syncOne(id);hostView()}
+    G.teams[id].off=0;H.send(id,{t:'ok',nom:m.nom,col:G.teams[id].col});if(TEST&&TEST.opened)H.send(id,{t:'test'});if(G.phase==='lobby')lobbyBtn();else{syncOne(id);hostView()}
   }
   if(m.t==='ans'&&G.phase==='ask'&&G.teams[id]&&!G.teams[id].out){G.answers[id]=m.st;hostView()}
 }
@@ -140,11 +160,12 @@ function syncOne(id){
   if(G.phase==='ask'){const s=SC.find(x=>x.id==G.sc);H.send(id,{t:'ask',n:G.i+1,of:s.constats.length,txt:cur().txt,secs:Math.max(0,SECS-Math.floor((Date.now()-G.t0)/1000))})}
 }
 function ranking(){return G.order.map(i=>{const t=G.teams[i];return{nom:t.nom,bar:t.bar,imp:t.imp,out:t.out,score:t.bar-t.imp,col:t.col,marks:(G.hist&&G.hist[i])||[]}}).sort((a,b)=>a.out-b.out||b.score-a.score)}
+function lobbyTools(){return `<div class="row" style="margin-top:12px"><button class="s" onclick="SHOWTEST=!SHOWTEST;hostView()">Test final</button><button class="s" onclick="SHOWSIG=!SHOWSIG;hostView()">Revue des signalements (${SIGS.length})</button></div>${sigPanel()}${SHOWTEST?testPanel():''}`}
 function hostView(){
-  if(!H||G.phase==='lobby')return;
+  if(!H)return;if(G.phase==='lobby'){lobby();return}
   const s=SC.find(x=>x.id==G.sc),c=G.i>=0&&G.i<s.constats.length?cur():null;
   let h=`<div class="row" style="justify-content:space-between"><h2>${esc(s.nom)}</h2><span class="chip">Code ${G.code}</span></div>
-  <div class="row" style="margin-bottom:8px">${badge()}<button class="s" onclick="resync()">Resynchroniser</button><button class="s" onclick="SHOWSIG=!SHOWSIG;hostView()">Revue des signalements (${SIGS.length})</button><button class="s" onclick="SHOWTEST=!SHOWTEST;hostView()">Test final</button><button class="s" onclick="newGame()">Nouvelle partie</button></div>`;
+  <div class="row" style="margin-bottom:8px">${badge()}<button class="s" onclick="resync()">Resynchroniser</button><button class="s" onclick="SHOWSIG=!SHOWSIG;hostView()">Revue des signalements (${SIGS.length})</button><button class="s" onclick="SHOWTEST=!SHOWTEST;hostView()">Test final</button><button class="s" onclick="apercu()">Aperçu joueur</button><button class="s" onclick="newGame()">Nouvelle partie</button></div>`;
   if(G.phase==='ask'){
     const n=live().length,got=live().filter(i=>G.answers[i]).length;
     h+=`<div class="card"><div style="color:var(--m)">Constat ${G.i+1} / ${s.constats.length}</div><div class="big" style="margin:10px 0">${esc(c.txt)}</div>
@@ -174,7 +195,7 @@ function newGame(){
   if(!H||!G)return;
   const pending=TEST&&Object.keys(TEST.players).length&&!TEST.exported;
   if(!confirm(pending?'Des résultats du test final ne sont pas exportés. Ils seront effacés. Continuer ?':'Nouvelle partie ? Les équipes sont renvoyées à l’accueil et leurs réponses effacées. Les signalements sont conservés.'))return;
-  TEST=null;try{localStorage.removeItem('bc-test-'+G.code)}catch(e){}
+  TEST=null;try{localStorage.removeItem('bc-test-'+G.code)}catch(e){}saveSession();
   clearInterval(G.tm);H.broadcast({t:'reset'});
   Object.assign(G,{teams:{},order:[],i:-1,phase:'lobby',answers:{},hist:{},res:null});
   lobby();
@@ -186,20 +207,22 @@ function join(code){
   const saved=sessionStorage.getItem('nom-'+code)||'';
   A.innerHTML=`<h1>BRISER <b>LA CHAÎNE</b></h1><div class="card"><p>Partie <b>${esc(code)}</b></p><input id="nom" maxlength="20" placeholder="Nom de votre équipe" value="${esc(saved)}"><br><br><button onclick="hello('${esc(code)}')">Entrer</button><p id="msg" style="color:var(--m)"></p></div>`;
 }
-function hello(code){
-  const nom=$('#nom').value.trim();if(!nom)return;try{sessionStorage.setItem('nom-'+code,nom)}catch(e){}
-  $('#msg').textContent='Connexion…';
+function hello(code,nomF){
+  const nom=String(nomF||(($('#nom')||{}).value||'')).trim();if(!nom)return;try{sessionStorage.setItem('nom-'+code,nom)}catch(e){}
+  if($('#msg'))$('#msg').textContent='Connexion…';
   const gen=(P.gen||0)+1;if(P.hb)clearInterval(P.hb);P={code,nom,sel:null,gen};
   C=Client(code,m=>{if(gen===P.gen)onHost(m)});
-  C.ready.then(()=>{C.send({t:'hello',nom});P.hb=setInterval(()=>{if(C)C.send({t:'hb'})},5000)},()=>{$('#msg').textContent='Connexion impossible. Vérifiez le code et le réseau.'});
+  C.ready.then(()=>{C.send({t:'hello',nom});P.hb=setInterval(()=>{if(C)C.send({t:'hb'});if(sigQ().length)sigFlush()},5000)},()=>{if($('#msg'))$('#msg').textContent='Connexion impossible. Vérifiez le code et le réseau.'});
 }
 function onHost(m){
+  P.seenH=Date.now();
   if(m.t==='reset'){P.gen=(P.gen||0)+1;P.col=null;P.sel=null;P.m=null;TQ=null;if(P.hb)clearInterval(P.hb);P.hb=null;C=null;join(P.code);return}
   if(m.t==='test'){P.col=P.col;return testForm()}
   if(m.t==='tq'){TQ={qs:m.qs,rep:m.rep&&m.rep.length===m.qs.length?m.rep:m.qs.map(()=>null),idx:0};return testRender()}
   if(m.t==='tdone'){TQ=null;A.innerHTML=`<h1>BRISER <b>LA CHAÎNE</b></h1>${tbar()}<div class="card"><h2>Test final validé</h2><p>Merci. Votre test est transmis à l’enseignant.</p></div>`;return}
-  if(m.t==='sigok'){const e=$('#sigmsg');if(e)e.textContent='Signalement envoyé à l’enseignant.';return}
-  if(m.t==='ok'){P.col=m.col;return wait('Connecté. En attente du début de la partie…')}
+  if(m.t==='hbh')return;
+  if(m.t==='sigok'){sigAck(m.uid);return}
+  if(m.t==='ok'){P.col=m.col;sigFlush();return wait('Connecté. En attente du début de la partie…')}
   if(m.t==='full')return wait('Partie complète : 5 équipes au maximum.');
   if(m.t==='refus')return wait('Partie déjà commencée. Rejoignez avec le même nom d’équipe qu’avant.');
   if(m.t==='lost')return wait('Connexion perdue. Rechargez la page et saisissez le même nom.');
@@ -207,7 +230,37 @@ function onHost(m){
   if(m.t==='rev')rev(m);
   if(m.t==='end')end(m);
 }
-function tbar(){return P.col==null?`<div style="color:var(--m)">${esc(P.nom||'')}</div>`:`<div style="background:${COL[P.col].h};color:#fff;border-radius:10px;padding:8px 12px;font-weight:800;margin-bottom:8px">${esc(P.nom)} · équipe ${COL[P.col].n}</div>`}
+let PREV=null; // aperçu joueur actif : rien n'est envoyé au relais
+function psend(m){if(!PREV&&C)C.send(m)}
+function vState(){if(!P.seenH)return{k:'coupee',t:'■ COUPÉE'};const d=Date.now()-P.seenH;return d<12000?{k:'ok',t:'● OK'}:d<30000?{k:'secours',t:'▲ SECOURS'}:{k:'coupee',t:'■ COUPÉE'}}
+function reconnect(){if(P.code&&P.nom)hello(P.code,P.nom)}
+function tbar(){
+  if(PREV)return `<div class="ban g" style="font-size:16px;padding:8px;margin:0 0 8px">Aperçu joueur · non compté</div><div class="row" style="margin-bottom:8px"><button class="s" onclick="apercuFin()">Retour à la TDC</button>${PREV.c?'<button class="s" onclick="apercuRev()">Voir la correction</button>':''}</div>`;
+  const nomH=P.col==null?`<div style="color:var(--m)">${esc(P.nom||'')}</div>`:`<div style="background:${COL[P.col].h};color:#fff;border-radius:10px;padding:8px 12px;font-weight:800;margin-bottom:8px">${esc(P.nom)} · équipe ${COL[P.col].n}</div>`;
+  const v=P.code?`<div class="row" style="margin-bottom:8px"><span id="vsync" class="chip" style="font-weight:700;background:${syncColor(vState().k)};color:#06122b">${vState().t}</span><button class="s" onclick="reconnect()">Resynchroniser</button></div>`:'';
+  return nomH+v;
+}
+function apercu(){
+  if(PREV)return;
+  const s=SC.find(x=>x.id==G.sc)||SC[0],i=Math.max(0,G.i||0),c=s.constats[i];
+  PREV={saved:P,c,i};
+  P={nom:'Aperçu joueur',col:null,sel:null,m:{n:i+1,of:s.constats.length,txt:c.txt}};
+  ask();
+}
+function apercuRev(){const c=PREV.c;rev(Object.assign({st:c.st,stn:ST[c.st].nom,r:{ok:1,ans:c.st,bar:0,imp:0}},c))}
+function apercuFin(){const saved=PREV.saved;PREV=null;P=saved;if(G&&G.phase&&G.phase!=='lobby'&&H)hostView();else lobby()}
+function sigQ(){try{return JSON.parse(localStorage.getItem('bc-sigq')||'[]')}catch(e){return[]}}
+function sigSave(q){try{localStorage.setItem('bc-sigq',JSON.stringify(q))}catch(e){}}
+function sigMsg(t){const e=$('#sigmsg');if(e)e.textContent=t}
+function sig(){
+  if(PREV){sigMsg('Aperçu : rien n’est envoyé à l’enseignant.');return}
+  const note=(($('#signote')||{}).value||'').slice(0,300),ctx=P.m?P.m.txt:'salle d’attente';
+  const q=sigQ();q.push({uid:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ctx:String(ctx).slice(0,200),note});sigSave(q);
+  sigMsg('Enregistré. Envoi à l’enseignant…');sigFlush();
+}
+function sigFlush(){const q=sigQ();q.forEach(x=>{if(C)C.send({t:'sig',uid:x.uid,ctx:x.ctx,note:x.note})})}
+function sigAck(uid){sigSave(sigQ().filter(x=>x.uid!==uid));sigMsg('Signalement envoyé à l’enseignant.');const e=$('#sigq');if(e)e.remove()}
+
 function wait(t){A.innerHTML=`<h1>BRISER <b>LA CHAÎNE</b></h1>${tbar()}<div class="card"><p>${esc(t)}</p>${P.col!=null?`<p>Prenez vos jetons <b style="color:${COL[P.col].h}">${COL[P.col].n}</b> : Barrières et marqueur d’Impact.</p>`:''}</div>${sigBox()}`}
 function ask(){
   const m=P.m;let h=`${tbar()}<div style="color:var(--m)">Constat ${m.n}/${m.of}</div><div class="card"><div style="font-size:18px">${esc(m.txt)}</div></div><p style="margin:6px 0">Sur quelle station se trouve l’attaquant ?</p>`;
@@ -216,9 +269,8 @@ function ask(){
   h+=`<p id="ok" style="color:var(--g)">${P.sel?'Réponse envoyée : station '+P.sel+'. Vous pouvez la changer.':''}</p>`;
   A.innerHTML=h+sigBox();
 }
-function pick(n){P.sel=n;C.send({t:'ans',st:n});ask()}
-function sigBox(){return `<div class="card" style="margin-top:12px"><b>Signaler un problème</b><p style="color:var(--m);font-size:13px;margin:4px 0">Votre équipe est transmise à l’enseignant. Le signalement est à approuver par l’enseignant.</p><input id="signote" maxlength="300" placeholder="Décrivez le problème (facultatif)"><div class="row" style="margin-top:8px"><button class="s" onclick="sig()">Signaler</button><span id="sigmsg" style="color:var(--m)"></span></div></div>`}
-function sig(){const note=($('#signote')||{}).value||'';const ctx=P.m?P.m.txt:'salle d’attente';if(C)C.send({t:'sig',ctx,note});const e=$('#sigmsg');if(e)e.textContent='Envoi…'}
+function pick(n){P.sel=n;psend({t:'ans',st:n});ask()}
+function sigBox(){return `<div class="card" style="margin-top:12px"><b>Signaler un problème</b><p style="color:var(--m);font-size:13px;margin:4px 0">Votre équipe est transmise à l’enseignant. Le signalement est à approuver par l’enseignant.</p><input id="signote" maxlength="300" placeholder="Décrivez le problème (facultatif)"><div class="row" style="margin-top:8px"><button class="s" onclick="sig()">Signaler</button><span id="sigmsg" style="color:var(--m)"></span></div>${sigQ().length?'<p style="color:var(--m);font-size:13px">En attente d’envoi : '+sigQ().length+'</p>':''}</div>`}
 function rev(m){
   const r=m.r;let h=tbar();
   if(!r)h+=`<div class="ban r">ÉQUIPE COMPROMISE ☠</div>`;
@@ -226,7 +278,7 @@ function rev(m){
   else h+=`<div class="ban r">✖ MAUVAISE RÉPONSE<small>${r.ans?'Vous aviez choisi : '+r.ans+'. '+esc(ST[r.ans].nom):'Pas de réponse envoyée'}</small></div><div class="card"><p>Dé : <b style="font-size:28px">${r.d6}</b> → ${r.hit?'<b class=ko>+'+r.dmg+' Impact : avancez votre marqueur '+COL[P.col].n+'</b>':'<b class=ok>attaque repoussée</b>'}${r.out?'<br><b class=ko>☠ Votre équipe est compromise</b>':''}</p></div>`;
   h+=`<div class="card"><div style="color:var(--m)">Bonne réponse</div><h2>${m.st}. ${esc(m.stn)}</h2>${expl(m)}</div>`;
   if(r)h+=`<div class="card">Barrières <b>${r.bar}</b> · Impact <b>${r.imp}/4</b></div>`;
-  A.innerHTML=h+sigBox()+'<p style="color:var(--m)">En attente du constat suivant…</p>';
+  A.innerHTML=h+sigBox()+(PREV?'':'<p style="color:var(--m)">En attente du constat suivant…</p>');
 }
 function end(m){A.innerHTML=`<h1>Récapitulatif</h1><div class="card">${marksTable(m.res,m.n)}<p style="color:var(--m);font-size:13px">✔ bonne réponse · ✖ mauvaise · – compromise. Colonnes : numéro du Constat.</p></div>`}
 
@@ -243,7 +295,7 @@ function testPanel(){
 }
 /* ---- joueur : test final ---- */
 function testForm(){A.innerHTML=`<h1>BRISER <b>LA CHAÎNE</b></h1>${tbar()}<div class="card"><h2>Test final</h2><p>Répondez à votre rythme, sans minuteur. Vous pouvez revenir sur vos réponses jusqu’au bouton « Valider le test », qui est définitif.</p><p>Nom et prénom (ils ne sont ni diffusés ni projetés) :</p><input id="tnom" maxlength="60" placeholder="Nom"><br><br><input id="tpre" maxlength="60" placeholder="Prénom"><br><br><button onclick="testStart()">Commencer le test</button><p id="tmsg" style="color:var(--m)"></p></div>`}
-function testStart(){const nom=($('#tnom').value||'').trim(),pre=($('#tpre').value||'').trim();if(!nom||!pre){$('#tmsg').textContent='Saisissez le nom et le prénom.';return}C.send({t:'tid',nom,prenom:pre})}
+function testStart(){const nom=($('#tnom').value||'').trim(),pre=($('#tpre').value||'').trim();if(!nom||!pre){$('#tmsg').textContent='Saisissez le nom et le prénom.';return}psend({t:'tid',nom,prenom:pre})}
 function testRender(){
   const T=TQ,i=T.idx,q=T.qs[i],n=T.qs.length,rep=T.rep[i];
   let h=`${tbar()}<div style="color:var(--m)">Question ${i+1} / ${n}</div><div class="card"><div style="font-size:18px">${esc(q.q)}</div></div><div class="grid">`;
@@ -251,9 +303,10 @@ function testRender(){
   h+=`</div><div class="row" style="margin-top:12px"><button class="s" ${i===0?'disabled':''} onclick="testGo(-1)">Précédente</button><button class="s" ${i===n-1?'disabled':''} onclick="testGo(1)">Suivante</button><span style="flex:1"></span><button onclick="testVal()">Valider le test</button></div><p style="color:var(--m);font-size:13px">Réponses enregistrées : ${T.rep.filter(x=>x!=null).length} / ${n}</p>`;
   A.innerHTML=h;
 }
-function testAns(k){if(!TQ)return;TQ.rep[TQ.idx]=k;C.send({t:'trep',qi:TQ.idx,a:k});testRender()}
+function testAns(k){if(!TQ)return;TQ.rep[TQ.idx]=k;psend({t:'trep',qi:TQ.idx,a:k});testRender()}
 function testGo(d){if(!TQ)return;TQ.idx=Math.min(TQ.qs.length-1,Math.max(0,TQ.idx+d));testRender()}
-function testVal(){if(!TQ)return;if(!confirm('Valider le test ? Cette validation est définitive.'))return;C.send({t:'tval'})}
+function testVal(){if(!TQ)return;if(!confirm('Valider le test ? Cette validation est définitive.'))return;psend({t:'tval'})}
 
+setInterval(()=>{const e=$('#vsync');if(!e||!P.code)return;const s=vState();e.textContent=s.t;e.style.background=syncColor(s.k)},1000);
 home();
 </script></body></html>

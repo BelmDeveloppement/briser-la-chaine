@@ -65,7 +65,7 @@ function startTest(){
   TEST={qs:drawTest().map(q=>({id:q.id,jour:q.jour,theme:q.theme,page:q.page,q:q.q,o:q.o,ok:q.ok,exp:q.exp,src:q.src})),players:{},exported:false,debut:new Date().toISOString()};
   saveTest();hostView();
 }
-function openTest(){if(!TEST||!H)return;H.broadcast({t:'test'});hostView()}
+function openTest(){if(!TEST||!H)return;TEST.opened=true;saveTest();H.broadcast({t:'test'});hostView()}
 function saveTest(){try{localStorage.setItem('bc-test-'+(G?G.code:'x'),JSON.stringify(TEST))}catch(e){}}
 function testScore(p){
   let b=0,m=0,s=0;
