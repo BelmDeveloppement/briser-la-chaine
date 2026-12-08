@@ -2,11 +2,11 @@
 <title>Briser la chaîne</title>
 <meta name="copyright" content="© 2026 SAS BELM DEVELOPPEMENT. Tous droits réservés.">
 <style>
-:root{--bg:#0B1730;--p:#13264A;--l:#6E94DA;--t:#EAF1FF;--m:#9DB4E0;--g:#4BE08B;--r:#FF5470;--y:#FFC857;--z1:#2EC4B6;--z2:#3A9BFF;--z3:#FF5470}
+:root{--bg:#0B1730;--p:#13264A;--l:#6E94DA;--t:#EAF1FF;--m:#9DB4E0;--g:#56B4E9;--r:#FF8A3D;--y:#F0E442;--z1:#F0E442;--z2:#56B4E9;--z3:#FF8A3D}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.45 system-ui,sans-serif;min-height:100vh}
 .w{max-width:1100px;margin:0 auto;padding:16px}h1{margin:0;font-size:28px}h1 b{color:var(--r)}h2{margin:.2em 0}
 .card{background:var(--p);border:1px solid #2a4a85;border-radius:14px;padding:16px;margin:12px 0}
-button{background:var(--g);color:#052;border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:700;cursor:pointer}
+button{background:var(--g);color:#06122b;border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:700;cursor:pointer}
 button.s{background:#2a4a85;color:var(--t)}button:disabled{opacity:.4}
 input{font-size:18px;padding:12px;border-radius:10px;border:1px solid #2a4a85;background:#0B1730;color:var(--t);width:100%}
 .grid{display:grid;gap:8px}.st{padding:10px;border-radius:10px;border:2px solid;background:#0B1730;color:var(--t);text-align:left;font-weight:600}
@@ -18,9 +18,9 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px;text-align:left;bord
 .chip{display:inline-block;padding:2px 10px;border-radius:99px;background:#2a4a85;margin:2px}
 .gone{opacity:.75}.gone td:first-child{text-decoration:line-through}
 .ban{border-radius:14px;padding:18px 12px;text-align:center;font-size:30px;font-weight:900;letter-spacing:1px;margin:12px 0;color:#fff}
-.ban.g{background:#17a35a}.ban.r{background:#d6304d}.ban small{display:block;font-size:15px;font-weight:600;letter-spacing:0;margin-top:4px;opacity:.95}
-.bd{display:inline-block;padding:3px 10px;border-radius:8px;font-weight:800;color:#fff}.bd.g{background:#17a35a}.bd.r{background:#d6304d}
-.mk{font-size:22px;font-weight:900;text-align:center}.mk.g{color:#2fe38a}.mk.r{color:#ff4d6d}.mk.n{color:#7d8fb3}
+.ban.g{background:#56B4E9;color:#06122b}.ban.r{background:#FF8A3D;color:#06122b}.ban small{display:block;font-size:15px;font-weight:600;letter-spacing:0;margin-top:4px;opacity:.95}
+.bd{display:inline-block;padding:3px 10px;border-radius:8px;font-weight:800;color:#fff}.bd.g{background:#56B4E9;color:#06122b}.bd.r{background:#FF8A3D;color:#06122b}
+.mk{font-size:22px;font-weight:900;text-align:center}.mk.g{color:#56B4E9}.mk.r{color:#FF8A3D}.mk.n{color:#7d8fb3}
 .grid2{overflow-x:auto}.grid2 table td,.grid2 table th{padding:6px 8px;text-align:center}.grid2 td:first-child,.grid2 th:first-child{text-align:left;white-space:nowrap}
 </style></head><!-- © 2026 SAS BELM DEVELOPPEMENT. Tous droits réservés. Reproduction interdite sans autorisation. -->
 <body><div class="w" id="app"></div><div style="text-align:center;color:#9DB4E0;font-size:12px;padding:16px">© 2026 SAS BELM DEVELOPPEMENT. Tous droits réservés. ATT&amp;CK® est une marque de The MITRE Corporation ; jeu non affilié à MITRE.</div>
@@ -54,6 +54,25 @@ function Client(code,onMsg){
   const ready=new Promise((ok,ko)=>{peer.on('open',()=>{c=peer.connect('BC-'+code,{reliable:true});c.on('open',ok);c.on('data',onMsg);c.on('close',()=>onMsg({t:'lost'}))});peer.on('error',ko)});
   return {send:msg=>c&&c.open&&c.send(msg),ready}
 }
+function syncState(){
+  if(!H||!G)return{k:'coupee',t:'■ COUPÉE'};
+  const ids=G.order.filter(i=>!G.teams[i].off);
+  if(!ids.length)return{k:'coupee',t:'■ COUPÉE · aucune équipe connectée'};
+  const late=ids.filter(i=>Date.now()-(G.teams[i].seen||0)>12000);
+  if(late.length)return{k:'secours',t:'▲ SECOURS · '+late.length+' équipe(s) muette(s)'};
+  return{k:'ok',t:'● OK · '+ids.length+' équipe(s) synchronisée(s)'};
+}
+function syncColor(k){return k==='ok'?'#56B4E9':k==='secours'?'#F0E442':'#FF8A3D'}
+function badge(){const s=syncState();return `<span class="chip" id="sync" style="font-weight:700;background:${syncColor(s.k)};color:#06122b">${s.t}</span>`}
+function refreshSync(){const e=$('#sync');if(!e||!G||G.phase==='lobby')return;const s=syncState();e.textContent=s.t;e.style.background=syncColor(s.k)}
+function resync(){
+  if(!H||!G)return;
+  if(G.phase==='ask'){const s=SC.find(x=>x.id==G.sc);H.broadcast({t:'ask',n:G.i+1,of:s.constats.length,txt:cur().txt,secs:Math.max(0,SECS-Math.floor((Date.now()-G.t0)/1000))})}
+  else if(G.phase==='rev'&&G.res){G.order.forEach(sendRev)}
+  hostView();
+}
+function sendRev(i){const s=SC.find(x=>x.id==G.sc),c=cur(),res=G.res||{};H.send(i,{t:'rev',st:c.st,stn:ST[c.st].nom,exp:c.exp,tech:c.tech,ind:c.ind,pie:c.pie,but:c.but,det:c.det,pro:c.pro,r:res[i]||null,last:G.i>=s.constats.length-1})}
+function gotoC(){const n=+(($('#plan')||{}).value)||0,s=SC.find(x=>x.id==G.sc);if(!n||n<1||n>s.constats.length)return;clearInterval(G.tm);G.i=n-2;next()}
 function marksTable(rows,n){
   const mk=v=>v===1?'<span class="mk g">✔</span>':v===0?'<span class="mk r">✖</span>':'<span class="mk n">–</span>';
   let h='<div class="grid2"><table><tr><th>Équipe</th>'+Array.from({length:n},(_,k)=>'<th>'+(k+1)+'</th>').join('')+'<th>Barr.</th><th>Impact</th><th>Score</th></tr>';
@@ -75,10 +94,12 @@ function home(){
 }
 /* ---- host ---- */
 let H,G;
+let SIGS=[],SHOWSIG=false; // signalements : conserves entre les parties de la seance
 function hostSetup(){
   const code=MOCK?mkId().slice(2):Math.random().toString(36).slice(2,6).toUpperCase();
   G={code,teams:{},order:[],sc:null,i:-1,phase:'lobby',answers:{},t0:0};
   H=Host(code,onPlayer);
+  clearInterval(window.SYNCTM);window.SYNCTM=setInterval(refreshSync,3000);
   A.innerHTML='<p>Connexion…</p>';
   H.ready.then(()=>lobby(),e=>{A.innerHTML='<div class="card ko">Connexion impossible ('+esc(e.type||e)+'). Essayez le partage de connexion du téléphone de l’animateur.</div>'});
 }
@@ -96,6 +117,9 @@ function qr(){const e=$('#qr');if(!e)return;const u='https://api.qrserver.com/v1
 function lobbyBtn(){const t=$('#tl');if(!t)return;t.innerHTML=G.order.length?G.order.map(i=>`<span class="chip">${dot(G.teams[i].col)}${esc(G.teams[i].nom)} · ${COL[G.teams[i].col].n}</span>`).join(''):'<i style="color:var(--m)">En attente des équipes…</i>';const h=$('#hint');if(h)h.textContent=!G.sc?'Choisissez d’abord un scénario ci-dessus.':!G.order.length?'Aucune équipe connectée.':''}
 function onPlayer(id,m){
   if(m.t==='bye'){if(G.teams[id])G.teams[id].off=1;return}
+  if(G.teams[id])G.teams[id].seen=Date.now();
+  if(m.t==='hb')return;
+  if(m.t==='sig'){SIGS.push({id:SIGS.length+1,equipe:G.teams[id]?G.teams[id].nom:'?',ctx:String(m.ctx||'').slice(0,200),note:String(m.note||'').slice(0,300),statut:'à approuver par l’enseignant',at:new Date().toLocaleTimeString('fr-FR')});H.send(id,{t:'sigok'});if(G.phase!=='lobby')hostView();return}
   if(m.t==='hello'){
     let k=G.order.find(i=>G.teams[i].nom.toLowerCase()===m.nom.toLowerCase());
     if(!k&&G.phase!=='lobby'){H.send(id,{t:'refus'});return}
@@ -122,7 +146,7 @@ function reveal(){
     if(a===c.st){t.bar++;r.ok=1}else{r.ok=0;r.d6=1+Math.floor(Math.random()*6);r.hit=r.d6>=3;if(r.hit){r.dmg=c.st>=11?2:1;t.imp+=r.dmg;if(t.imp>=SEUIL){t.out=1;r.out=1}}}
     r.bar=t.bar;r.imp=t.imp;res[i]=r;(G.hist[i]=G.hist[i]||[])[G.i]=r.ok?1:0});
   G.res=res;G.phase='rev';hostView();
-  G.order.forEach(i=>H.send(i,{t:'rev',st:c.st,stn:ST[c.st].nom,exp:c.exp,tech:c.tech,ind:c.ind,pie:c.pie,but:c.but,det:c.det,pro:c.pro,r:res[i]||null,last:G.i>=SC.find(x=>x.id==G.sc).constats.length-1}));
+  G.order.forEach(sendRev);
 }
 function syncOne(id){
   if(G.phase==='ask'){const s=SC.find(x=>x.id==G.sc);H.send(id,{t:'ask',n:G.i+1,of:s.constats.length,txt:cur().txt,secs:Math.max(0,SECS-Math.floor((Date.now()-G.t0)/1000))})}
@@ -131,29 +155,39 @@ function ranking(){return G.order.map(i=>{const t=G.teams[i];return{nom:t.nom,ba
 function hostView(){
   if(!H||G.phase==='lobby')return;
   const s=SC.find(x=>x.id==G.sc),c=G.i>=0&&G.i<s.constats.length?cur():null;
-  let h=`<div class="row" style="justify-content:space-between"><h2>${esc(s.nom)}</h2><span class="chip">Code ${G.code}</span></div>`;
+  let h=`<div class="row" style="justify-content:space-between"><h2>${esc(s.nom)}</h2><span class="chip">Code ${G.code}</span></div>
+  <div class="row" style="margin-bottom:8px">${badge()}<button class="s" onclick="resync()">Resynchroniser</button><button class="s" onclick="SHOWSIG=!SHOWSIG;hostView()">Revue des signalements (${SIGS.length})</button><button class="s" onclick="newGame()">Nouvelle partie</button></div>`;
   if(G.phase==='ask'){
     const n=live().length,got=live().filter(i=>G.answers[i]).length;
     h+=`<div class="card"><div style="color:var(--m)">Constat ${G.i+1} / ${s.constats.length}</div><div class="big" style="margin:10px 0">${esc(c.txt)}</div>
-    <div class="row"><div class="tm" id="tmr">${SECS}</div><div>Réponses : <b>${got}</b> / ${n}</div><div style="flex:1"></div><button onclick="reveal()">Révéler</button></div>
+    <div class="row"><div class="tm" id="tmr">${SECS}</div><div>Réponses : <b>${got}</b> / ${n}</div><div style="flex:1"></div><span style="color:var(--m)">Plan B, constat n°</span><input id="plan" type="number" min="1" style="width:90px"><button class="s" onclick="gotoC()">Aller</button><button onclick="reveal()">Révéler</button></div>
     <div>${live().map(i=>`<span class="chip ${G.answers[i]?'ok':''}">${dot(G.teams[i].col)}${esc(G.teams[i].nom)} ${G.answers[i]?'✓':'…'}</span>`).join('')}</div></div>
     <div class="card" style="color:var(--m)">Placez le pion Attaquant après la révélation. Station attendue : <b>${c.st}. ${ST[c.st].nom}</b> (visible par l’animateur seulement).</div>`;
   }else if(G.phase==='rev'){
     h+=`<div class="card"><div style="color:var(--m)">Constat ${G.i+1} / ${s.constats.length}</div><div class="big">${esc(c.txt)}</div>
-    <h2 class="ok">Station ${c.st} : ${ST[c.st].nom} (${ST[c.st].id})</h2><div class="row" style="margin:6px 0"><span class="bd g">${Object.values(G.res).filter(r=>r.ok).length} BONNE(S) RÉPONSE(S)</span><span class="bd r">${Object.values(G.res).filter(r=>!r.ok).length} MAUVAISE(S) RÉPONSE(S)</span></div>${expl(c)}
+    <h2 class="ok">Station ${c.st} : ${ST[c.st].nom} (${ST[c.st].id})</h2><div class="row" style="margin:6px 0"><span class="bd g">✓ ${Object.values(G.res).filter(r=>r.ok).length} BONNE(S) RÉPONSE(S)</span><span class="bd r">✗ ${Object.values(G.res).filter(r=>!r.ok).length} MAUVAISE(S) RÉPONSE(S)</span></div>${expl(c)}
     <p><b>Pion Attaquant</b> sur la station ${c.st}. Barrières sur la station pour les équipes justes.</p>
     <table><tr><th>Équipe</th><th>Réponse</th><th>Résultat</th><th>Barrières</th><th>Impact</th></tr>
     ${G.order.map(i=>{const t=G.teams[i],r=G.res[i];if(!r)return`<tr class="gone"><td>${dot(t.col)}${esc(t.nom)}</td><td colspan=4>compromise</td></tr>`;
-      return`<tr><td>${dot(t.col)}${esc(t.nom)}</td><td>${r.ans?r.ans+'. '+ST[r.ans].nom:'—'}</td><td>${r.ok?'<span class="bd g">BONNE RÉPONSE</span> → jeton '+cname(t.col)+' sur la station':'<span class="bd r">MAUVAISE RÉPONSE</span> dé '+r.d6+' : '+(r.hit?'+'+r.dmg+' Impact':'attaque repoussée')+(r.out?' ☠ COMPROMISE':'')}</td><td>${r.bar}</td><td>${r.imp}/${SEUIL}</td></tr>`}).join('')}</table>
+      return`<tr><td>${dot(t.col)}${esc(t.nom)}</td><td>${r.ans?r.ans+'. '+ST[r.ans].nom:'—'}</td><td>${r.ok?'<span class="bd g">✓ BONNE RÉPONSE</span> → jeton '+cname(t.col)+' sur la station':'<span class="bd r">✗ MAUVAISE RÉPONSE</span> dé '+r.d6+' : '+(r.hit?'+'+r.dmg+' Impact':'attaque repoussée')+(r.out?' ☠ COMPROMISE':'')}</td><td>${r.bar}</td><td>${r.imp}/${SEUIL}</td></tr>`}).join('')}</table>
     <div class="row" style="margin-top:12px"><button onclick="next()">${G.i>=s.constats.length-1?'Voir le classement':'Constat suivant'}</button></div></div>`;
   }else if(G.phase==='end'){
     h+=`<div class="card"><h2>Récapitulatif et classement final</h2>${marksTable(ranking(),s.constats.length)}
     <p style="color:var(--m)">✔ bonne réponse · ✖ mauvaise réponse ou pas de réponse · – équipe déjà compromise. Colonnes : numéro du Constat.</p>
     <p style="color:var(--m)">Score = Barrières − Impact. Une équipe à ${SEUIL} d’Impact est compromise et sort du classement.</p>
     <h3>Rappel de la chaîne d’attaque</h3><ol>${s.constats.map(x=>`<li>${esc(x.txt)}<br><b>${x.st}. ${ST[x.st].nom}</b> <span style="color:var(--m)">(${x.tech})</span></li>`).join('')}</ol>
-    <button onclick="location.reload()">Nouvelle partie</button></div>`;
+    <button onclick="newGame()">Nouvelle partie</button></div>`;
   }
-  A.innerHTML=h;
+  A.innerHTML=h+sigPanel();
+}
+function sigPanel(){if(!SHOWSIG)return '';return `<div class="card"><h2>Revue des signalements (${SIGS.length})</h2>${SIGS.length?`<table><tr><th>#</th><th>Équipe</th><th>Constat</th><th>Message</th><th>Statut</th><th></th></tr>${SIGS.map(g=>`<tr><td>${g.id}</td><td>${esc(g.equipe)}</td><td>${esc(g.ctx)}</td><td>${esc(g.note)}</td><td>${esc(g.statut)}</td><td><button class="s" onclick="sigSet(${g.id},'approuvé')">Approuver</button> <button class="s" onclick="sigSet(${g.id},'rejeté')">Rejeter</button></td></tr>`).join('')}</table>`:'<p style="color:var(--m)">Aucun signalement.</p>'}<p style="color:var(--m);font-size:13px">Revue réservée à la tour de contrôle, à faire en fin de séance.</p></div>`}
+function sigSet(id,st){const g=SIGS.find(x=>x.id===id);if(g){g.statut=st;hostView()}}
+function newGame(){
+  if(!H||!G)return;
+  if(!confirm('Nouvelle partie ? Les équipes sont renvoyées à l’accueil et leurs réponses effacées. Les signalements sont conservés.'))return;
+  clearInterval(G.tm);H.broadcast({t:'reset'});
+  Object.assign(G,{teams:{},order:[],i:-1,phase:'lobby',answers:{},hist:{},res:null});
+  lobby();
 }
 /* ---- player ---- */
 let C,P={};
@@ -164,29 +198,34 @@ function join(code){
 }
 function hello(code){
   const nom=$('#nom').value.trim();if(!nom)return;try{sessionStorage.setItem('nom-'+code,nom)}catch(e){}
-  $('#msg').textContent='Connexion…';P={code,nom,sel:null};
-  C=Client(code,onHost);
-  C.ready.then(()=>C.send({t:'hello',nom}),()=>{$('#msg').textContent='Connexion impossible. Vérifiez le code et le réseau.'});
+  $('#msg').textContent='Connexion…';
+  const gen=(P.gen||0)+1;if(P.hb)clearInterval(P.hb);P={code,nom,sel:null,gen};
+  C=Client(code,m=>{if(gen===P.gen)onHost(m)});
+  C.ready.then(()=>{C.send({t:'hello',nom});P.hb=setInterval(()=>{if(C)C.send({t:'hb'})},5000)},()=>{$('#msg').textContent='Connexion impossible. Vérifiez le code et le réseau.'});
 }
 function onHost(m){
+  if(m.t==='reset'){P.gen=(P.gen||0)+1;P.col=null;P.sel=null;P.m=null;if(P.hb)clearInterval(P.hb);P.hb=null;C=null;join(P.code);return}
+  if(m.t==='sigok'){const e=$('#sigmsg');if(e)e.textContent='Signalement envoyé à l’enseignant.';return}
   if(m.t==='ok'){P.col=m.col;return wait('Connecté. En attente du début de la partie…')}
   if(m.t==='full')return wait('Partie complète : 5 équipes au maximum.');
   if(m.t==='refus')return wait('Partie déjà commencée. Rejoignez avec le même nom d’équipe qu’avant.');
   if(m.t==='lost')return wait('Connexion perdue. Rechargez la page et saisissez le même nom.');
-  if(m.t==='ask'){P.sel=null;P.m=m;P.t0=Date.now();ask()}
+  if(m.t==='ask'){if(!P.m||P.m.n!==m.n)P.sel=null;P.m=m;P.t0=Date.now();ask()}
   if(m.t==='rev')rev(m);
   if(m.t==='end')end(m);
 }
 function tbar(){return P.col==null?`<div style="color:var(--m)">${esc(P.nom||'')}</div>`:`<div style="background:${COL[P.col].h};color:#fff;border-radius:10px;padding:8px 12px;font-weight:800;margin-bottom:8px">${esc(P.nom)} · équipe ${COL[P.col].n}</div>`}
-function wait(t){A.innerHTML=`<h1>BRISER <b>LA CHAÎNE</b></h1>${tbar()}<div class="card"><p>${esc(t)}</p>${P.col!=null?`<p>Prenez vos jetons <b style="color:${COL[P.col].h}">${COL[P.col].n}</b> : Barrières et marqueur d’Impact.</p>`:''}</div>`}
+function wait(t){A.innerHTML=`<h1>BRISER <b>LA CHAÎNE</b></h1>${tbar()}<div class="card"><p>${esc(t)}</p>${P.col!=null?`<p>Prenez vos jetons <b style="color:${COL[P.col].h}">${COL[P.col].n}</b> : Barrières et marqueur d’Impact.</p>`:''}</div>${sigBox()}`}
 function ask(){
   const m=P.m;let h=`${tbar()}<div style="color:var(--m)">Constat ${m.n}/${m.of}</div><div class="card"><div style="font-size:18px">${esc(m.txt)}</div></div><p style="margin:6px 0">Sur quelle station se trouve l’attaquant ?</p>`;
   for(const z of [1,2,3]){h+=`<div style="color:var(--m);margin:8px 0 4px">${['','DEHORS · préparer et entrer','DEDANS · s’installer et progresser','LE CŒUR · prendre et partir'][z]}</div><div class="grid" style="grid-template-columns:1fr 1fr">`;
     for(let n=(z-1)*5+1;n<=z*5;n++)h+=`<button class="st z${z} ${P.sel===n?'sel':''}" onclick="pick(${n})">${n}. ${ST[n].nom}<small>${ST[n].id}</small></button>`;h+='</div>'}
   h+=`<p id="ok" style="color:var(--g)">${P.sel?'Réponse envoyée : station '+P.sel+'. Vous pouvez la changer.':''}</p>`;
-  A.innerHTML=h;
+  A.innerHTML=h+sigBox();
 }
 function pick(n){P.sel=n;C.send({t:'ans',st:n});ask()}
+function sigBox(){return `<div class="card" style="margin-top:12px"><b>Signaler un problème</b><p style="color:var(--m);font-size:13px;margin:4px 0">Votre équipe est transmise à l’enseignant. Le signalement est à approuver par l’enseignant.</p><input id="signote" maxlength="300" placeholder="Décrivez le problème (facultatif)"><div class="row" style="margin-top:8px"><button class="s" onclick="sig()">Signaler</button><span id="sigmsg" style="color:var(--m)"></span></div></div>`}
+function sig(){const note=($('#signote')||{}).value||'';const ctx=P.m?P.m.txt:'salle d’attente';if(C)C.send({t:'sig',ctx,note});const e=$('#sigmsg');if(e)e.textContent='Envoi…'}
 function rev(m){
   const r=m.r;let h=tbar();
   if(!r)h+=`<div class="ban r">ÉQUIPE COMPROMISE ☠</div>`;
@@ -194,7 +233,7 @@ function rev(m){
   else h+=`<div class="ban r">✖ MAUVAISE RÉPONSE<small>${r.ans?'Vous aviez choisi : '+r.ans+'. '+esc(ST[r.ans].nom):'Pas de réponse envoyée'}</small></div><div class="card"><p>Dé : <b style="font-size:28px">${r.d6}</b> → ${r.hit?'<b class=ko>+'+r.dmg+' Impact : avancez votre marqueur '+COL[P.col].n+'</b>':'<b class=ok>attaque repoussée</b>'}${r.out?'<br><b class=ko>☠ Votre équipe est compromise</b>':''}</p></div>`;
   h+=`<div class="card"><div style="color:var(--m)">Bonne réponse</div><h2>${m.st}. ${esc(m.stn)}</h2>${expl(m)}</div>`;
   if(r)h+=`<div class="card">Barrières <b>${r.bar}</b> · Impact <b>${r.imp}/4</b></div>`;
-  A.innerHTML=h+'<p style="color:var(--m)">En attente du constat suivant…</p>';
+  A.innerHTML=h+sigBox()+'<p style="color:var(--m)">En attente du constat suivant…</p>';
 }
 function end(m){A.innerHTML=`<h1>Récapitulatif</h1><div class="card">${marksTable(m.res,m.n)}<p style="color:var(--m);font-size:13px">✔ bonne réponse · ✖ mauvaise · – compromise. Colonnes : numéro du Constat.</p></div>`}
 home();
