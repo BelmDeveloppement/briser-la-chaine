@@ -93,13 +93,14 @@ function qbn(k,i,big){const x=(QIDX[k]||[])[i];if(i==null||i<0)return'';const s=
 function badge(b,nom){if(!b)return`<span class="bd na">— ${nom} : non liée</span>`;const s=b.state();
   const t=s==='ok'?'● OK (relais)':s==='sec'?'▲ Secours (ntfy)':'■ Coupée';return`<span class="bd ${s}">${nom} : ${t}</span>`}
 function ageTxt(b){if(!b||!b.sig)return'aucun signal';const s=Math.round((Date.now()-b.sig)/1000);return s<2?'à l’instant':'il y a '+s+' s'}
+function topLab(){if(role!=='host'||!G||!G.set)return '';if(G.i>=0&&(G.phase==='ask'||G.phase==='rev')){const x=(QIDX[G.k]||[])[G.i];return x?'Question '+x[0]+' · page '+x[1]:'Question '+(G.i+1)+' / '+G.set.qs.length}if(G.slide)return 'Diapo '+G.slide.n;return ''}
 function drawBar(){
   const sl=role==='host'&&G&&G.sid?`<span id="slb">${badge(SL,'PowerPoint')}</span>`:'';
-  BAR.innerHTML=`<b>MITRE · Jeu 24</b> ${badge(role==='host'?H:C,'Synchro')} ${sl}<span class="syncAge" style="color:var(--m)"></span>
+  BAR.innerHTML=`<b>MITRE · Jeu 24</b> <span id="qtop"><b>${esc(topLab())}</b></span> ${badge(role==='host'?H:C,'Synchro')} ${sl}<span class="syncAge" style="color:var(--m)"></span>
   <button class="s sm" onclick="resync()">Resynchroniser</button>${role!=='proj'?'<button class="s sm" onclick="openReport()">Signaler</button>':''}
   ${role==='host'?'<button class="s sm" onclick="showReports()">Revue du backlog ('+(RPT.length)+')</button><button class="s sm" onclick="askNew()">Nouvelle partie</button>':''}`;
   ageEl=BAR.querySelector('.syncAge');tickAge()}
-function tickAge(){if(!ageEl)return;const b=role==='host'?H:C;ageEl.textContent='dernier signal : '+ageTxt(b)+(role==='host'&&SL?' · diapo : '+ageTxt(SL):'')}
+function tickAge(){const qt=$('#qtop');if(qt)qt.innerHTML='<b>'+esc(topLab())+'</b>';if(!ageEl)return;const b=role==='host'?H:C;ageEl.textContent='dernier signal : '+ageTxt(b)+(role==='host'&&SL?' · diapo : '+ageTxt(SL):'')}
 setInterval(tickAge,1000);
 function resync(){const b=role==='host'?H:C;if(b)b.resync();if(SL){G.t0=0;SL.resync()}if(role==='host')pubState();else if(S&&S.nom)sendHello();drawBar()}
 /* ================= Signaler (non anonyme, file hors ligne) ================= */
@@ -292,7 +293,7 @@ addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test((e.target.tagName
 let C=null,S={};
 function join(code){
   if(!code)return;role='player';drawBar();
-  setTitle('JOUEUR',code);A.innerHTML=`<h1>MITRE <b>· jeu 24</b></h1><div class="card"><h2>Code ${esc(code)}</h2><p>Choisissez votre avatar :</p><div class="avs" id="avs">${AVS.map((a,j)=>`<button type="button" class="${lsGet('qz_av',0)===j?'on':''}" aria-label="${AVN[j]}" title="${AVN[j]}" onclick="setAv(${j})">${a}</button>`).join('')}</div><p>Votre prénom (ou équipe). Si vous changez d’appareil, saisissez le <b>même prénom</b> : vous reprenez votre place.</p><input id="nom" maxlength="24" autocomplete="off" value="${esc(lsGet('qz_nom',''))}" onkeydown="if(event.key==='Enter')go('${esc(code)}')"><p><button onclick="go('${esc(code)}')">Entrer</button></p></div>`;
+  setTitle('JOUEUR',code);A.innerHTML=`<h1>MITRE <b>· jeu 24</b></h1><div class="card"><h2>Code ${esc(code)}</h2><p>Choisissez votre avatar :</p><div class="avs" id="avs">${AVS.map((a,j)=>`<button type="button" class="${lsGet('qz_av',0)===j?'on':''}" aria-label="${AVN[j]}" title="${AVN[j]}" onclick="setAv(${j})">${a}</button>`).join('')}</div><p style="font-size:20px;font-weight:700;color:var(--y)">⚠ Prénom unique : deux personnes avec le même prénom seront comptées comme une seule.</p><p>Votre prénom (ou équipe). Si vous changez d’appareil, saisissez le <b>même prénom</b> : vous reprenez votre place.</p><input id="nom" maxlength="24" autocomplete="off" value="${esc(lsGet('qz_nom',''))}" onkeydown="if(event.key==='Enter')go('${esc(code)}')"><p><button onclick="go('${esc(code)}')">Entrer</button></p></div>`;
   const e=$('#nom');if(e)e.focus()}
 function setAv(j){lsSet('qz_av',j);document.querySelectorAll('#avs button').forEach((b,k)=>b.className=k===j?'on':'')}
 function go(code){
