@@ -182,7 +182,7 @@ function home(){
 /* ================= Animateur ================= */
 let H=null,G=null,SL=null;
 const T=s=>'qz'+G.code+s;
-function hostSession(sid){sid=String(sid||'').trim().toLowerCase();if(!sid)return;hostSetup('accueil',sid.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8),sid)}
+function hostSession(sid){sid=String(sid||'').trim().toLowerCase();if(!sid)return;const code=sid.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(code.length<6){document.body.insertAdjacentHTML('afterbegin','<p role="alert" style="margin:0;padding:8px 16px;background:#13264A;color:#FF8A3D">✗ Code de séance trop court : au moins 6 caractères alphanumériques (règle 40).</p>');return}hostSetup('accueil',code,sid)}
 let KEYS_OK=false;
 async function unlockKeys(code){try{
   const j=JSON.parse(await (await fetch('key.enc.json',{cache:'no-store'})).text());
