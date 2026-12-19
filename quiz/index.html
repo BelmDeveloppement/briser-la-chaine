@@ -150,8 +150,10 @@ let H=null,G=null,SL=null;
 const T=s=>'qz'+G.code+s;
 function hostSession(sid){sid=String(sid||'').trim().toLowerCase();if(!sid)return;const code=sid.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);if(code.length<6){document.body.insertAdjacentHTML('afterbegin','<p role="alert" style="margin:0;padding:8px 16px;background:#13264A;color:#FF8A3D">✗ Code de séance trop court : au moins 6 caractères alphanumériques (règle 40).</p>');return}hostSetup('accueil',code,sid)}
 let KEYS_OK=false;
+// Bloc chiffré des réponses (règle 42) : rempli par tools/fabriquer_tdc.py, comme AC.ENC du jeu 22.
+const AC={ENC:null};
 async function unlockKeys(code){try{
-  const j=JSON.parse(await (await fetch('key.enc.json',{cache:'no-store'})).text());
+  const j=AC.ENC; if(!j) return false;
   const b64=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
   const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(j.salt),iterations:j.it,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
@@ -168,7 +170,12 @@ function askTourCode(cb){
   const inp=document.getElementById('tcode');
   const go=async()=>{const ok=await unlockKeys(inp.value);if(ok){d.remove();cb()}else{document.getElementById('terr').textContent='✗ Code incorrect.';inp.select()}};
   document.getElementById('tok').onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};inp.focus()}
-function hostSetup(k,code0,sess){if(!KEYS_OK){askTourCode(()=>hostSetup(k,code0,sess));return}
+function hostSetup(k,code0,sess){if(!KEYS_OK){
+  // Lien secret (règle 42) : le code est dans l'adresse, après « #c= ». Sans lien valide, on demande le code.
+  const hc=new URLSearchParams(location.hash.slice(1)).get('c');
+  const retry=()=>hostSetup(k,code0,sess);
+  if(hc){unlockKeys(hc).then(ok=>ok?retry():askTourCode(retry));return}
+  askTourCode(retry);return}
   role='host';setTitle('TDC',code0||'');const code=code0||Math.random().toString(36).slice(2,6).toUpperCase().replace(/[01OI]/g,'7');
   G={code,k,set:SETS[k],pl:{},i:-1,phase:'lobby',hint:false,rp:false,gen:lsGet('qz_hgen_'+code,null)||(()=>{const g=Date.now();lsSet('qz_hgen_'+code,g);return g})(),sid:sess||qs.get('sid')||'',sess:!!sess,auto:true,launched:{},slide:null,v:0,rv:{},rs:-1};
   H=Bus('blc-'+code,()=>{drawBar();if(G&&G.phase==='lobby')lobbyList()});H.sub(T('u'),onPlayer);H.open();
