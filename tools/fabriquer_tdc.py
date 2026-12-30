@@ -15,7 +15,8 @@ Source : règle 42 (norme de clé de réponse) et règles 33, 35, 38 du projet �
 """
 import argparse, base64, getpass, json, os, re, sys
 from pathlib import Path
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
@@ -24,6 +25,7 @@ ITERATIONS = 600_000
 URL_BASE = 'https://belmdeveloppement.github.io/briser-la-chaine/quiz/index.html'
 RE_SETS = re.compile(r'^const SETS=')
 RE_AC = re.compile(r'^const AC=\{ENC:.*\};\s*$')
+RE_PUB = re.compile(r'^const PUB=.*;\s*$')
 
 
 def lire_sets(lignes):
@@ -87,7 +89,15 @@ def main():
     idx_ac = [i for i, l in enumerate(cib) if RE_AC.match(l)]
     if len(idx_ac) != 1:
         sys.exit('Ligne « const AC={ENC:…}; » absente ou en double dans la cible.')
-    bloc = chiffrer(json.dumps(cles, ensure_ascii=False), code)
+    idx_pub = [i for i, l in enumerate(cib) if RE_PUB.match(l)]
+    if len(idx_pub) != 1:
+        sys.exit('Ligne « const PUB=…; » absente ou en double dans la cible.')
+    # Paire de clés des identités : publique dans la page, privée dans le bloc chiffré avec le code de la tour.
+    priv = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+    der = priv.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    pub = priv.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    bloc = chiffrer(json.dumps(dict(cles, _id=base64.b64encode(der).decode('ascii')), ensure_ascii=False), code)
+    cib[idx_pub[0]] = 'const PUB="' + base64.b64encode(pub).decode('ascii') + '";'
     cib[idx_ac[0]] = 'const AC={ENC:' + json.dumps(bloc) + '};'
     cib_path.write_text('\n'.join(cib), encoding='utf-8')
     print(f'Bloc AC.ENC écrit dans {cib_path} : {nb} questions chiffrées.')
