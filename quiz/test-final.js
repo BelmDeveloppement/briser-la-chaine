@@ -83,6 +83,8 @@ const TF24 = (() => {
     const e = $q('#tfl'); if (!e || !T) return;
     inscrire();
     const l = lignes();
+    const S2 = window.AC.SUIVI, ls = S2.lignes(l.map(x => ({ pid: x.p.pid, nom: x.p.nom, prenom: x.p.prenom || (x.p.nom ? '' : x.p.n), av: AVS[x.p.av] || '' })), pid => T.etat.valides.has(pid), 'test');
+    emettreSuivi({ cle: 'tf', tot: S2.total(ls, 'test'), l: S2.pourProjection(ls) });
     $q('#tfn').textContent = l.filter(x => x.fini).length + ' test(s) terminé(s) sur ' + l.length;
     e.innerHTML = l.map(x => `<tr><td>${AVS[x.p.av] || ''} ${esc((x.p.prenom + ' ' + x.p.nom).trim() || '—')}</td><td>${esc(x.p.n)}</td><td>${x.fini ? '✓ terminé' : '● en cours'}</td><td>${x.n} / ${N}</td></tr>`).join('') || '<tr><td colspan="4"><i>En attente des étudiants…</i></td></tr>';
   }
@@ -95,8 +97,11 @@ const TF24 = (() => {
     majListe(); slideBanner();
   }
   function quitter() { G.phase = 'lobby'; pubState(); lobby(); }
+  const aTest = () => !!(T || [1, 2].some(j => relire(j)));
   async function exporter() {
-    if (!T || !(await charger())) return;
+    if (!(await charger())) return;
+    if (!T) T = relire(2) || relire(1);
+    if (!T) return;
     inscrire();
     const pool = banque.filter(q => q.jour === T.j);
     const joueurs = [...T.etat.joueurs.values()].map(p => {
@@ -104,7 +109,8 @@ const TF24 = (() => {
       return Object.assign({}, p, { statut: fini ? 'terminé' : 'en cours', rep: (fini ? T.etat.valides.get(p.pid) : T.etat.enCours.get(p.pid)) || {} });
     });
     const d = new Date(), jour = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    const k = window.JeuxLiveExport.paquetTestFinal({ numero: '24', titre: 'MITRE · test final jour ' + T.j, date: jour, seuil: TE().SEUIL,
+    const sea = paquetSeance(), dc = donneesCours();
+    const k = window.JeuxLiveExport.paquetTestFinal({ cours: dc.cours, extras: sea.fichiers, numero: '24', titre: 'MITRE · test final jour ' + T.j, date: jour, seuil: TE().SEUIL,
       qs: tirage(T), banque: pool, cle, joueurs, tirageDe: pid => choix(T, pid),
       corriger: j => {
         const c = BI().corrigerEtudiant({ rep: j.rep, tirage: choix(T, j.pid), cle, banque: pool });
@@ -186,6 +192,6 @@ const TF24 = (() => {
   /* Après « Nouvelle partie », l'état local du joueur repart de zéro. */
   function oublier() { J = null; vu = ''; }
 
-  return { chargerCle, ouvrir, cloturer, rouvrir, recevoir, publier, inscrire, majListe, quitter, exporter, aExporter, effacer, banniere, diapo,
+  return { aTest, chargerCle, ouvrir, cloturer, rouvrir, recevoir, publier, inscrire, majListe, quitter, exporter, aExporter, effacer, banniere, diapo,
     vueTDC, vueProjection, joueur, choisir, aller, demander, valider, oublier };
 })();
