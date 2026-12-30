@@ -122,14 +122,23 @@ const TF24 = (() => {
   }
   const aExporter = () => [1, 2].some(j => { const s = relire(j); return s && !s.exporte && (s.etat.valides.size || s.etat.enCours.size); });
   function effacer() { [1, 2].forEach(j => { try { localStorage.removeItem(cleLS(j)); } catch (e) {} }); T = null; }
-  function banniere() {
-    if (G.phase === 'test' && T) return `<b>▲ Test final · Jour ${T.j} affiché</b>`;
-    return `<b>▲ Test final</b> <button onclick="TF24.ouvrir(1)">Ouvrir le test du Jour 1</button> <button onclick="TF24.ouvrir(2)">Ouvrir le test du Jour 2</button>`;
+  /* Le test ne s'ouvre et ne se clôt que par les boutons de la tour, jamais par une diapo. */
+  const ouvert = () => !!(G && G.phase === 'test' && T && T.e !== 'clos');
+  function demanderOuvrir(j) {
+    if (G.phase === 'test' && T && T.j === j) return vueTDC();
+    const deja = relire(j), autre = ouvert() ? T.j : 0;
+    MOD = 'tfo';
+    $q('#mod').innerHTML = `<div class="modal"><div role="dialog" aria-label="Test final jour ${j}"><h2>Test final jour ${j}</h2>
+      <p>${deja && deja.e === 'clos' ? '■ Ce test est déjà clos : il s’affiche avec ses réponses, sans se rouvrir.' : '⚠ Les ' + N + ' questions vont s’afficher sur tous les écrans joueurs connectés.'}</p>
+      ${autre ? `<p>▲ Le test du jour ${autre} est encore ouvert : ses réponses sont gardées, mais les joueurs passent au jour ${j}.</p>` : ''}
+      <div class="row"><button onclick="closeMod();TF24.ouvrir(${j})">Oui, afficher le test du jour ${j}</button><button class="s" onclick="closeMod()">Annuler</button></div></div></div>`;
   }
-  // Diapos TEST (ouvre) et TEST:c (clôt). Le jour vient de la dernière question ouverte, sinon du numéro de diapo.
-  function diapo(g, n) {
-    if (g === 'TEST') { const j = G.jour || (+n < 190 ? 1 : 2); if (!(G.phase === 'test' && T && T.j === j)) ouvrir(j); }
-    else if (g === 'TEST:c' && G.phase === 'test') cloturer();
+  function banniere() {
+    const g = G.slide && G.slide.g;
+    if (ouvert()) return `<b>▲ Test final · Jour ${T.j} ouvert</b> <span style="color:var(--m)">les diapos n’ouvrent plus rien tant que le test n’est pas clos</span>`;
+    if (g === 'TEST') return '<b>▲ Page du test final</b> <span>rien ne s’ouvre seul : utilisez « Test final jour 1 » ou « jour 2 » en haut</span>';
+    if (g === 'TEST:c') return '<b>▲ Page de résultats du test</b> <span>pour clore : « Clore le test »</span>';
+    return '';
   }
 
   /* ---------- Écran projeté ---------- */
@@ -192,6 +201,6 @@ const TF24 = (() => {
   /* Après « Nouvelle partie », l'état local du joueur repart de zéro. */
   function oublier() { J = null; vu = ''; }
 
-  return { aTest, chargerCle, ouvrir, cloturer, rouvrir, recevoir, publier, inscrire, majListe, quitter, exporter, aExporter, effacer, banniere, diapo,
+  return { aTest, chargerCle, ouvrir, cloturer, rouvrir, recevoir, publier, inscrire, majListe, quitter, exporter, aExporter, effacer, banniere, ouvert, demanderOuvrir,
     vueTDC, vueProjection, joueur, choisir, aller, demander, valider, oublier };
 })();

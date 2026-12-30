@@ -31,3 +31,5 @@ Application d'interaction couplée au PowerPoint du module MSRC 1 : `quiz/` (QCM
 - Bouton « Signaler » (non anonyme, file hors ligne).
 - Suivi élève par élève (règle 44) : ouvrir l'écran projeté sur le PC de la tour, dans le même navigateur (les noms passent par un canal interne, jamais par le relais).
 - Export de séance (règle 34) : un ZIP « 24-AAAA-MM-JJ.zip » (classeurs Excel) avec la note au fil de l'eau et, si le test final a été ouvert, la note du test.
+- Test final : boutons « Test final jour 1 / jour 2 » dans la tour (confirmation) ; aucune diapositive ne l'ouvre ni ne le clôt. Les ordres de la tour sont signés.
+- Cahiers : les fichiers vierges sont dans `quiz/cahiers/` ; chaque étudiant dépose le sien (chiffré, images allégées) avec « Mon cahier », la tour les récupère en ZIP.
