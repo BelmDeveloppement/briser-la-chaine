@@ -26,7 +26,8 @@ jobs:
       - name: Préparer le contenu publié
         run: |
           mkdir -p _site
-          rsync -a --exclude='.git' --exclude='.github' ./ _site/
+          rsync -a --exclude='.git' --exclude='.github' --exclude='tools/' --exclude='.gitmodules' ./ _site/
+          test ! -e _site/tools
           test -f _site/moteur-jeuxlive/moteur/moteur.js
 
       - name: Téléverser le contenu
